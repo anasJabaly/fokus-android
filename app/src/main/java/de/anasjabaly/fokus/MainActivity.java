@@ -34,8 +34,8 @@ public class MainActivity extends Activity {
     private CountDownTimer lockTimer;
     private boolean unlocked;
 
-    private Switch enabled, blockShorts, blockYtMusic, filterSearch, strictMode, lockSettings;
-    private EditText waitSeconds, bypassMinutes, lockSeconds, keywords, sites;
+    private Switch enabled, blockShorts, blockYtMusic, filterSearch, strictMode, lockSettings, filterFeed, filterAdult;
+    private EditText waitSeconds, bypassMinutes, lockSeconds, keywords, sites, allow, adult;
 
     /** Alles, was bei aktiver Sperre erst nach der Wartezeit bedienbar ist. */
     private final List<View> lockable = new ArrayList<>();
@@ -77,7 +77,9 @@ public class MainActivity extends Activity {
         enabled = toggle("Aktiviert", null, cfg.enabled);
         blockShorts = toggle("Shorts blockieren", "YouTube-App und Browser", cfg.blockShorts);
         blockYtMusic = toggle("YouTube Music sperren", "App und music.youtube.com", cfg.blockYtMusic);
-        filterSearch = toggle("Suchbegriffe filtern", "Google, YouTube und andere Suchen im Browser, Suche in der YouTube-App", cfg.filterSearch);
+        filterSearch = toggle("Suchbegriffe filtern", "Suchen im Browser, in der Google-App und in der YouTube-App", cfg.filterSearch);
+        filterFeed = toggle("Musik-Videos in YouTube abdecken", "Kacheln mit blockierten Begriffen im YouTube-Feed", cfg.filterFeed);
+        filterAdult = toggle("Anzügliche Inhalte sperren", "Kacheln, Suchen und Webseiten-Suchen mit diesen Begriffen", cfg.filterAdult);
 
         appsButton = Ui.button(this, "", false);
         appsButton.setOnClickListener(v -> startActivity(new Intent(this, AppPickerActivity.class)));
@@ -96,6 +98,15 @@ public class MainActivity extends Activity {
                 + "Mit = davor zählt nur das ganze Wort: =rap trifft „Rap\", aber nicht „Graph\".", 13, Ui.CREAM_DIM));
         keywords = multiline(Config.join(cfg.keywords), 7);
 
+        section("Erlaubte Themen");
+        col.addView(Ui.text(this, "Gehen vor blockierten Begriffen: study gibt „Study Music\" frei, obwohl music blockiert ist. "
+                + "Für anzügliche Inhalte und Shorts gilt das nicht.", 13, Ui.CREAM_DIM));
+        allow = multiline(Config.join(cfg.allowKeywords), 5);
+
+        section("Anzügliche Inhalte");
+        col.addView(Ui.text(this, "Erkannt wird über Titel, Kanal und Suchbegriff. Vorschaubilder kann Fokus nicht sehen.", 13, Ui.CREAM_DIM));
+        adult = multiline(Config.join(cfg.adultKeywords), 5);
+
         section("Gesperrte Webseiten");
         col.addView(Ui.text(this, "Eine pro Zeile, z. B. tiktok.com oder instagram.com/reels", 13, Ui.CREAM_DIM));
         sites = multiline(Config.join(cfg.blockedSites), 4);
@@ -108,6 +119,8 @@ public class MainActivity extends Activity {
         Button reset = Ui.button(this, "Standardbegriffe wiederherstellen", false);
         reset.setOnClickListener(v -> {
             keywords.setText(Config.join(Config.DEFAULT_KEYWORDS));
+            allow.setText(Config.join(Config.DEFAULT_ALLOW));
+            adult.setText(Config.join(Config.DEFAULT_ADULT));
             Toast.makeText(this, "Eingesetzt. Jetzt „Speichern\" drücken.", Toast.LENGTH_SHORT).show();
         });
         col.addView(reset, Ui.fill(this, 10));
@@ -214,6 +227,10 @@ public class MainActivity extends Activity {
         e.putInt(Config.K_LOCK_SECONDS, Config.clamp(intOf(lockSeconds, 60), 5, 600));
         e.putString(Config.K_KEYWORDS, Config.join(Config.lines(keywords.getText().toString())));
         e.putString(Config.K_SITES, Config.join(Config.lines(sites.getText().toString())));
+        e.putString(Config.K_ALLOW, Config.join(Config.lines(allow.getText().toString())));
+        e.putString(Config.K_ADULT, Config.join(Config.lines(adult.getText().toString())));
+        e.putBoolean(Config.K_FILTER_FEED, filterFeed.isChecked());
+        e.putBoolean(Config.K_FILTER_ADULT, filterAdult.isChecked());
         e.apply();
         Bypass.clear();
         Toast.makeText(this, "✓ Gespeichert", Toast.LENGTH_SHORT).show();

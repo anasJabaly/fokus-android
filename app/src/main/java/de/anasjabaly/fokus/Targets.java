@@ -33,6 +33,10 @@ public final class Targets {
         BROWSERS.put("com.duckduckgo.mobile.android", "com.duckduckgo.mobile.android:id/omnibarTextInput");
     }
 
+    /** Apps mit eigener Suche (ohne Adresszeile): Suchbegriff im Textfeld oben prüfen. */
+    public static final java.util.Set<String> SEARCH_APPS = new java.util.HashSet<>(java.util.Arrays.asList(
+            "com.google.android.googlequicksearchbox"));
+
     /** YouTube-App: Ist eine dieser Views sichtbar, läuft gerade der Shorts-Player. */
     public static final String[] YT_SHORTS_IDS = {
             YOUTUBE + ":id/reel_recycler",

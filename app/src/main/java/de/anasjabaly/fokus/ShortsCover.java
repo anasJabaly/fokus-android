@@ -42,7 +42,7 @@ final class ShortsCover {
             if (i < views.size()) {
                 View v = views.get(i);
                 v.setBackgroundColor(color);
-                if (v instanceof TextView) ((TextView) v).setText(big ? "Shorts ausgeblendet · Fokus" : "");
+                if (v instanceof TextView) ((TextView) v).setText(big ? "Ausgeblendet · Fokus" : "");
                 try { wm.updateViewLayout(v, lp); } catch (RuntimeException e) { /* Fenster schon weg */ }
             } else {
                 TextView v = new TextView(service);
@@ -50,7 +50,7 @@ final class ShortsCover {
                 v.setTextColor(dark() ? 0x66FFFFFF : 0x66000000);
                 v.setTextSize(13);
                 v.setGravity(Gravity.CENTER);
-                v.setText(big ? "Shorts ausgeblendet · Fokus" : "");
+                v.setText(big ? "Ausgeblendet · Fokus" : "");
                 v.setClickable(true);                       // Berührungen abfangen
                 try {
                     wm.addView(v, lp);

@@ -14,7 +14,7 @@ android {
         // Obtainium ihn als Update erkennen. Lokal gilt die feste Nummer.
         def run = System.getenv('GITHUB_RUN_NUMBER')
         versionCode run ? 100 + run.toInteger() : 2
-        versionName run ? "0.2.${run}" : '0.2.0'
+        versionName run ? "0.3.${run}" : '0.3.0'
     }
 
     compileOptions {

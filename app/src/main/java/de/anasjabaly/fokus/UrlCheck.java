@@ -101,12 +101,23 @@ public final class UrlCheck {
         return false;
     }
 
+    /** Bewertet einen Suchbegriff (aus der Adresse, der Google-App oder der YouTube-App). */
+    public static Verdict queryVerdict(String q, List<Matcher.Rule> blockRules, List<Matcher.Rule> allowRules,
+                                       List<Matcher.Rule> adultRules) {
+        if (q == null || q.trim().isEmpty()) return null;
+        int c = Matcher.classify(q, blockRules, allowRules, adultRules);
+        if (c == Matcher.ADULT) return new Verdict("q:" + Matcher.norm(q), "Anzügliche Inhalte sind blockiert.");
+        if (c == Matcher.BLOCK) return new Verdict("q:" + Matcher.norm(q), "Deine Suche „" + q.trim() + "\" enthält blockierte Begriffe.");
+        return null;
+    }
+
     /**
      * @return Sperrgrund oder null, wenn die Adresse in Ordnung ist
      */
     public static Verdict verdict(String urlText, boolean blockShorts, boolean blockYtMusic,
                                   boolean filterSearch, List<String> blockedSites,
-                                  List<Matcher.Rule> blockRules) {
+                                  List<Matcher.Rule> blockRules, List<Matcher.Rule> allowRules,
+                                  List<Matcher.Rule> adultRules) {
         if (!looksLikeUrl(urlText)) return null;
         String n = normalize(urlText);
         String host = host(n);
@@ -124,9 +135,8 @@ public final class UrlCheck {
         }
         if (filterSearch) {
             String q = searchQuery(urlText.trim());
-            if (!q.isEmpty() && Matcher.matches(q, blockRules)) {
-                return new Verdict("q:" + Matcher.norm(q), "Deine Suche „" + q + "\" enthält blockierte Begriffe.");
-            }
+            Verdict v = queryVerdict(q, blockRules, allowRules, adultRules);
+            if (v != null) return v;
         }
         return null;
     }

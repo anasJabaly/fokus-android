@@ -66,6 +66,21 @@ public final class Matcher {
         return false;
     }
 
+    /** Ergebnis von classify(). */
+    public static final int NONE = 0;
+    public static final int BLOCK = 1;
+    public static final int ADULT = 2;
+
+    /**
+     * ADULT: anzüglicher Begriff (immer gesperrt). BLOCK: blockierter Begriff ohne erlaubtes Thema.
+     * Ein erlaubtes Thema hebt nur die normale Sperre auf ("study music" bleibt frei), nie ADULT.
+     */
+    public static int classify(String text, List<Rule> block, List<Rule> allow, List<Rule> adult) {
+        if (adult != null && !adult.isEmpty() && matches(text, adult)) return ADULT;
+        if (matches(text, block) && !matches(text, allow)) return BLOCK;
+        return NONE;
+    }
+
     private static boolean hits(String text, Rule rule) {
         int i = text.indexOf(rule.k);
         if (rule.mode == SUB) return i != -1;

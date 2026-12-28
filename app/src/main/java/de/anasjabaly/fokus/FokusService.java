@@ -26,6 +26,9 @@ public class FokusService extends AccessibilityService
 
     /** Gesperrte Apps werden nur überdeckt; "Zurück" auf dem Sperrbildschirm führt zum Startbildschirm. */
     private static final int NO_ACTION = -1;
+    /** YouTube-App: zur Startseite wechseln statt "Zurück". "Zurück" schließt YouTube, wenn es direkt
+     *  in den Shorts startet, und beim nächsten Öffnen landet man wieder dort (Endlosschleife). */
+    private static final int YT_HOME = -2;
     /** Mindestabstand zwischen zwei Prüfungen (ms). */
     private static final long CHECK_GAP = 250;
     /** Regelmäßige Prüfung, solange YouTube oder ein Browser vorne ist (ms).
@@ -100,7 +103,7 @@ public class FokusService extends AccessibilityService
             return;
         }
 
-        if (!Targets.YOUTUBE.equals(pkg) && !Targets.BROWSERS.containsKey(pkg)) {
+        if (!Targets.YOUTUBE.equals(pkg) && !Targets.BROWSERS.containsKey(pkg) && !Targets.SEARCH_APPS.contains(pkg)) {
             // Andere App vorne: Abdeckungen weg (ein Fensterwechsel genügt als Anlass)
             if (event.getEventType() == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) checkNow();
             return;
@@ -130,11 +133,13 @@ public class FokusService extends AccessibilityService
             if (Targets.YOUTUBE.equals(pkg)) {
                 maybeDump(root);
                 checkYoutube(root);
+            } else if (Targets.SEARCH_APPS.contains(pkg)) {
+                cover.clear();
+                checkSearchApp(root);
             } else {
                 cover.clear();
-                String urlBarId = Targets.BROWSERS.get(pkg);
-                if (urlBarId == null) return;            // keine regelmäßige Prüfung nötig
-                checkBrowser(root, urlBarId);
+                if (!Targets.BROWSERS.containsKey(pkg)) return;   // keine regelmäßige Prüfung nötig
+                checkBrowser(root, Targets.BROWSERS.get(pkg));
             }
             if (!ticking) {
                 ticking = true;
@@ -147,15 +152,51 @@ public class FokusService extends AccessibilityService
 
     // ---- 2) Browser: Adresszeile prüfen ----
     private void checkBrowser(AccessibilityNodeInfo root, String urlBarId) {
-        List<AccessibilityNodeInfo> nodes = root.findAccessibilityNodeInfosByViewId(urlBarId);
-        if (nodes == null || nodes.isEmpty()) return;
-        AccessibilityNodeInfo bar = nodes.get(0);
+        AccessibilityNodeInfo bar = null;
+        List<AccessibilityNodeInfo> found = root.findAccessibilityNodeInfosByViewId(urlBarId);
+        if (found != null && !found.isEmpty()) bar = found.get(0);
+        if (bar == null) bar = guessUrlBar(collect(root), screenBounds());   // Browser hat seine Kennung geändert
         if (bar == null || bar.getText() == null) return;
         if (bar.isFocused()) return;      // Nutzer tippt gerade: noch keine fertige Adresse
 
         UrlCheck.Verdict v = UrlCheck.verdict(bar.getText().toString(), cfg.blockShorts,
-                cfg.blockYtMusic, cfg.filterSearch, cfg.blockedSites, cfg.blockRules);
+                cfg.blockYtMusic, cfg.filterSearch, cfg.blockedSites, cfg.blockRules,
+                cfg.allowRules, cfg.adultRules);
         if (v != null) block(v.key, v.reason, null, GLOBAL_ACTION_BACK);
+    }
+
+    /** Ersatz, falls die bekannte Kennung fehlt: Textfeld im oberen Bildschirmteil, das wie eine Adresse aussieht. */
+    private static AccessibilityNodeInfo guessUrlBar(List<AccessibilityNodeInfo> nodes, Rect screen) {
+        Rect b = new Rect();
+        for (AccessibilityNodeInfo n : nodes) {
+            if (!n.isVisibleToUser() || n.getText() == null) continue;
+            String id = n.getViewIdResourceName() == null ? "" : n.getViewIdResourceName().toLowerCase(Locale.ROOT);
+            boolean urlish = id.contains("url") || id.contains("omnibox") || id.contains("location") || id.contains("address");
+            if (!urlish && !isEditText(n)) continue;
+            n.getBoundsInScreen(b);
+            if (b.top > screen.height() * 0.3f && b.bottom < screen.height() * 0.85f) continue;   // oben oder unten
+            if (UrlCheck.looksLikeUrl(n.getText().toString())) return n;
+        }
+        return null;
+    }
+
+    private static boolean isEditText(AccessibilityNodeInfo n) {
+        CharSequence c = n.getClassName();
+        return c != null && c.toString().endsWith("EditText");
+    }
+
+    // ---- 2b) Google-App: Suchbegriff im Suchfeld ----
+    private void checkSearchApp(AccessibilityNodeInfo root) {
+        if (!cfg.filterSearch) return;
+        Rect screen = screenBounds();
+        Rect b = new Rect();
+        for (AccessibilityNodeInfo n : collect(root)) {
+            if (!n.isVisibleToUser() || n.getText() == null || n.isFocused() || !isEditText(n)) continue;
+            n.getBoundsInScreen(b);
+            if (b.top > screen.height() * 0.35f) continue;
+            UrlCheck.Verdict v = UrlCheck.queryVerdict(n.getText().toString(), cfg.blockRules, cfg.allowRules, cfg.adultRules);
+            if (v != null) { block(v.key, v.reason, null, GLOBAL_ACTION_BACK); return; }
+        }
     }
 
     // ---- 3) YouTube-App: Shorts-Player, Shorts-Einstiege und Suche ----
@@ -166,26 +207,74 @@ public class FokusService extends AccessibilityService
         if (cfg.blockShorts && shortsPlayerVisible(root, nodes, screen)) {
             cover.clear();
             block("shorts", "Shorts sind blockiert — endloses Scrollen frisst am meisten Zeit.",
-                    null, GLOBAL_ACTION_BACK);
+                    null, YT_HOME);
             return;
         }
-        cover.update(cfg.blockShorts ? shortsEntries(nodes, screen) : new ArrayList<>());
+        List<Rect> covers = cfg.blockShorts ? shortsEntries(nodes, screen) : new ArrayList<>();
+        covers.addAll(blockedTiles(nodes, screen, covers));
+        cover.update(covers);
 
         if (cfg.filterSearch) {
-            for (String id : Targets.YT_SEARCH_IDS) {
-                List<AccessibilityNodeInfo> found = root.findAccessibilityNodeInfosByViewId(id);
-                if (found == null) continue;
-                for (AccessibilityNodeInfo n : found) {
-                    if (n == null || n.getText() == null || n.isFocused() || !n.isVisibleToUser()) continue;
-                    String q = n.getText().toString();
-                    if (Matcher.matches(q, cfg.blockRules)) {
-                        block("q:" + Matcher.norm(q), "Deine Suche „" + q + "\" enthält blockierte Begriffe.",
-                                null, GLOBAL_ACTION_BACK);
-                        return;
-                    }
-                }
+            for (AccessibilityNodeInfo n : nodes) {
+                if (n.getText() == null || n.isFocused() || !n.isVisibleToUser()) continue;
+                String id = n.getViewIdResourceName() == null ? "" : n.getViewIdResourceName().toLowerCase(Locale.ROOT);
+                boolean known = false;
+                for (String k : Targets.YT_SEARCH_IDS) if (k.equals(n.getViewIdResourceName())) known = true;
+                if (!known && !(id.contains("search") && (id.contains("query") || id.contains("edit") || id.contains("text")))) continue;
+                UrlCheck.Verdict v = UrlCheck.queryVerdict(n.getText().toString(), cfg.blockRules, cfg.allowRules, cfg.adultRules);
+                if (v != null) { block(v.key, v.reason, null, GLOBAL_ACTION_BACK); return; }
             }
         }
+    }
+
+    /**
+     * Video-Kacheln mit blockierten (Musik) oder anzüglichen Titeln. In der YouTube-App beschreibt
+     * jede Kachel sich selbst mit Titel, Kanal und Aufrufen ("contentDescription").
+     */
+    private List<Rect> blockedTiles(List<AccessibilityNodeInfo> nodes, Rect screen, List<Rect> already) {
+        List<Rect> out = new ArrayList<>();
+        if (!cfg.filterFeed && cfg.adultRules.isEmpty()) return out;
+        float density = getResources().getDisplayMetrics().density;
+        Rect b = new Rect();
+        for (AccessibilityNodeInfo n : nodes) {
+            CharSequence d = n.getContentDescription();
+            if (d == null || d.length() < 20 || !n.isVisibleToUser()) continue;
+            n.getBoundsInScreen(b);
+            if (b.width() < screen.width() * 0.4f || b.height() < 60 * density || b.height() > screen.height() * 0.75f) continue;
+            if (contains(out, b) || contains(already, b)) continue;     // nur die äußerste Kachel
+            int c = Matcher.classify(d.toString(), cfg.filterFeed ? cfg.blockRules : null, cfg.allowRules, cfg.adultRules);
+            if (c != Matcher.NONE) addRect(out, b, screen);
+        }
+        return out;
+    }
+
+    private static boolean contains(List<Rect> list, Rect r) {
+        for (Rect x : list) if (x.contains(r) || r.contains(x)) return true;
+        return false;
+    }
+
+    /** Tippt in YouTube auf "Startseite". Gibt false zurück, wenn der Tab nicht gefunden wurde. */
+    private boolean openYoutubeHome() {
+        AccessibilityNodeInfo root = getRootInActiveWindow();
+        if (root == null) return false;
+        Rect screen = screenBounds();
+        Rect b = new Rect();
+        for (AccessibilityNodeInfo n : collect(root)) {
+            if (!n.isVisibleToUser() || !isHomeLabel(n)) continue;
+            n.getBoundsInScreen(b);
+            if (b.top < screen.height() * 0.78f) continue;               // nur die untere Leiste
+            AccessibilityNodeInfo cell = n;
+            for (int i = 0; i < 3 && cell != null && !cell.isClickable(); i++) cell = cell.getParent();
+            if (cell != null && cell.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return true;
+        }
+        return false;
+    }
+
+    private static boolean isHomeLabel(AccessibilityNodeInfo n) {
+        String t = n.getText() == null ? "" : n.getText().toString().trim().toLowerCase(Locale.ROOT);
+        String d = n.getContentDescription() == null ? "" : n.getContentDescription().toString().trim().toLowerCase(Locale.ROOT);
+        return t.equals("home") || t.equals("startseite") || t.equals("start")
+                || d.equals("home") || d.equals("startseite") || d.equals("start");
     }
 
     /** Läuft gerade der Shorts-Player? Bekannte IDs, große "reel"-Ansicht oder gewählter Shorts-Tab. */
@@ -194,6 +283,10 @@ public class FokusService extends AccessibilityService
             if (anyVisible(root.findAccessibilityNodeInfosByViewId(id))) return true;
         }
         Rect b = new Rect();
+        // Ist "Startseite" in der unteren Leiste gewählt, läuft kein Shorts-Player (verhindert Fehlalarme)
+        for (AccessibilityNodeInfo n : nodes) {
+            if (n.isSelected() && isHomeLabel(n)) return false;
+        }
         for (AccessibilityNodeInfo n : nodes) {
             if (!n.isVisibleToUser()) continue;
             String id = n.getViewIdResourceName();
@@ -332,6 +425,10 @@ public class FokusService extends AccessibilityService
 
         if (globalAction == NO_ACTION) {
             startActivity(i);
+        } else if (globalAction == YT_HOME) {
+            // Zur Startseite statt "Zurück": YouTube bleibt offen, die Shorts sind weg
+            if (!openYoutubeHome()) performGlobalAction(GLOBAL_ACTION_BACK);
+            handler.postDelayed(() -> startActivity(i), 250);
         } else {
             // Erst den Player verlassen, dann den Sperrbildschirm zeigen.
             // Sonst läuft das Video weiter und YouTube macht daraus ein kleines Bild-im-Bild-Fenster.

@@ -3,7 +3,9 @@
 Die Handy-Version von „Fokus für YouTube": sperrt Apps, Shorts und Suchbegriffe
 auf dem ganzen Gerät und zeigt stattdessen den **Moment der Achtsamkeit**.
 
-> **Stand:** Version 0.2.0 (18. November 2026): Shorts-Sperre lässt sich nicht mehr durch schnelles Wiederholen umgehen, kein Bild-im-Bild-Fenster mehr, Shorts-Tab und Shorts-Regale werden abgedeckt, Fehlersuche im Einstellungsbildschirm.
+> **Stand:** Version 0.3 (28. Dezember 2026): Shorts-Sperre wechselt in YouTube zur Startseite statt „Zurück" (keine Endlosschleife mehr), Musik- und anzügliche Video-Kacheln in YouTube werden abgedeckt, erlaubte Themen gehen vor blockierten Begriffen, Musik-Webseiten (Spotify Web, SoundCloud, Deezer, Apple Music, Amazon Music, Tidal) und Suchen danach sind gesperrt, Suche in der Google-App wird geprüft, Browser werden auch nach einem Update ihrer Adresszeile erkannt.
+>
+> Version 0.2.0 (18. November 2026): Shorts-Sperre lässt sich nicht mehr durch schnelles Wiederholen umgehen, kein Bild-im-Bild-Fenster mehr, Shorts-Tab und Shorts-Regale werden abgedeckt, Fehlersuche im Einstellungsbildschirm.
 >
 > Version 0.1.0: Der Code ist gegen die Android-API 34 kompiliert und die
 > Logik (Begriffe, Adressen) ist getestet. Auf einem echten Gerät ist die App noch
